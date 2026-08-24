@@ -1,0 +1,52 @@
+# 自助运维 SA：ops-bot
+# 用途：n8n 自助运维工作流（扩缩容 / 重启 Pod）调 Kube API 时使用的受控身份。
+# 权限范围（最小化）：仅允许查看 Pod/Deployment/Node 与对 Deployment 进行 scale/patch/restart，
+#   不授予 delete/exec 等高风险权，生产环境请按需收窄到指定 namespace。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ops
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ops-bot
+  namespace: ops
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ops-bot-readonly-ops
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "endpoints", "configmaps", "nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "deployments/scale", "statefulsets", "statefulsets/scale"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]  # 重启通过 patch Deployment 注解实现，不直接删 Pod
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ops-bot-token
+  namespace: ops
+  annotations:
+    kubernetes.io/service-account.name: ops-bot
+type: kubernetes.io/service-account-token
+# 长期 SA token：`kubectl get secret ops-bot-token -n ops -o jsonpath='{.data.token}' | base64 -d`
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ops-bot-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ops-bot-readonly-ops
+subjects:
+  - kind: ServiceAccount
+    name: ops-bot
+    namespace: ops

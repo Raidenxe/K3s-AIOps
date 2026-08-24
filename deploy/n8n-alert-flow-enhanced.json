@@ -1,0 +1,203 @@
+{
+  "id": "9f7c3e2a-0000-4000-8000-0000000000a1",
+  "name": "Alertmanager 智能告警分析（增强根因）",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "alertmanager",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "9f7c3e2a-1111-4b1e-9000-000000000001",
+      "name": "接收告警",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "9f7c3e2a-aaa1-4b1e-9000-000000000011",
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const b=$input.item.json.body; const a=(b&&b.alerts&&b.alerts[0])||{}; return { json: { receiver:b&&b.receiver, status:b&&b.status, alertname:(a.labels&&a.labels.alertname)||(b&&b.commonLabels&&b.commonLabels.alertname), severity:(a.labels&&a.labels.severity)||(b&&b.commonLabels&&b.commonLabels.severity), namespace:(a.labels&&a.labels.namespace)||(b&&b.commonLabels&&b.commonLabels.namespace), summary:(a.annotations&&a.annotations.summary)||'', description:(a.annotations&&a.annotations.description)||'', startsAt:(a.startsAt)||'' } };"
+      },
+      "id": "9f7c3e2a-4444-4b1e-9000-000000000004",
+      "name": "精简告警",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "9f7c3e2a-7777-4b1e-9000-000000000077",
+              "leftValue": "={{ $json.severity }}",
+              "rightValue": "info",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9f7c3e2a-7777-4b1e-9000-000000000007",
+      "name": "是否Info告警",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [380, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const base=$input.first().json; const promUrl=$env.PROM_URL||'http://kube-prometheus-stack-prometheus.monitoring:9090'; const lokiUrl=$env.LOKI_URL||'http://loki-gateway.monitoring:80'; const ns=base.namespace||'default'; const alertName=base.alertname||''; const promQL='sum(rate(container_cpu_usage_seconds_total{namespace=\"'+ns+'\"}[5m])) by (pod)'; const logQL='{namespace=\"'+ns+'\"} |= \"'+alertName+'\"'; const q=async(url,params)=>{try{const r=await this.helpers.httpRequest({url,qs:params,timeout:60000,rejectUnauthorized:false});return r;}catch(e){return {__error__:String(e)};}}; const metrics=await q(promUrl+'/api/v1/query',{query:promQL}); const logs=await q(lokiUrl+'/loki/api/v1/query_range',{query:logQL,limit:'30',direction:'backward'}); return [{json:{alert:base,metrics:(metrics&&metrics.data&&metrics.data.result)||[],logs:(logs&&logs.data&&logs.data.result)||[],promQL,logQL},pairedItem:{item:0}}];"
+      },
+      "id": "9f7c3e2a-8888-4b1e-9000-000000000008",
+      "name": "查询并汇总上下文",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GLM_BASE_URL }}/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.GLM_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $env.GLM_MODEL || \"glm-4-flash\", messages: [{ role: \"system\", content: \"你是资深K8s/DevOps根因分析专家。输入含：告警字段(alert)、Prometheus指标(metrics)、Loki日志(logs)三部分上下文。请依据指标与日志证据输出：1)告警摘要 2)可能根因(结合指标与日志证据) 3)影响范围 4)处置建议 5)预防措施。中文分点、专业简洁。若指标或日志为空请说明。\" }, { role: \"user\", content: \"请依据以下上下文做K8s告警根因分析：\" + JSON.stringify($json) }], temperature: 0.4 }) }}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "9f7c3e2a-2222-4b1e-9000-000000000002",
+      "name": "GLM智能分析",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 0],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 20000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "9f7c3e2a-5555-4b1e-9000-000000000055",
+              "leftValue": "={{ $json.choices }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "isNotEmpty" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9f7c3e2a-5555-4b1e-9000-000000000005",
+      "name": "GLM是否成功",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [900, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const i=$('查询并汇总上下文').item.json; const a=i.alert||{}; const L=[ '【告警智能分析 · 限流降级】', 'glm-4-flash 免费额度限流未返回 AI 分析（HTTP 429 / code 1305），以下为基于指标与日志的基础处置建议：', '', '一、告警摘要：'+(a.alertname||'未知')+'（severity='+(a.severity||'unknown')+'）@ '+(a.namespace||'default'), '    摘要：'+(a.summary||'-'), '    描述：'+(a.description||'-'), '    触发时间：'+(a.startsAt||'-'), '', '二、已采集上下文：', '    PromQL: '+(i.promQL|| '-'), '    指标条数: '+(((i.metrics)||[]).length), '    日志条数: '+(((i.logs)||[]).length), '', '三、基础处置建议：', '  1) 到 Prometheus 告警列表确认当前状态与 PromQL 表达式；', '  2) 依据上方上下文到 Grafana Explore 查 Loki 日志找根因；', '  3) 相关组件持续异常则按事件升级机制逐级上报。', '', '四、限流缓解后可重新触发获得完整 AI 分析；可切换非限流模型(如 Gemini)。' ]; return { json: { content: L.join('\\n') } };"
+      },
+      "id": "9f7c3e2a-6666-4b1e-9000-000000000006",
+      "name": "降级分析",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [1120, 320]
+    },
+    {
+      "parameters": {
+        "fromEmail": "<SMTP_EMAIL>",
+        "toEmail": "<SMTP_EMAIL>",
+        "subject": "={{ '【K3s告警分析】' + ($('精简告警').first().json.alertname || '未知告警') + '（' + ($('精简告警').first().json.severity || 'unknown') + '）' }}",
+        "emailFormat": "text",
+        "text": "={{ '【K3s 告警智能分析】\\n\\n告警：' + $('精简告警').first().json.alertname + ' | 级别：' + $('精简告警').first().json.severity + ' | 命名空间：' + $('精简告警').first().json.namespace + '\\n触发时间：' + $('精简告警').first().json.startsAt + '\\n摘要：' + $('精简告警').first().json.summary + '\\n描述：' + $('精简告警').first().json.description + '\\n\\n========== 智能分析 ==========\\n' + (($json && $json.content) || (($json && $json.choices && $json.choices[0] && $json.choices[0].message && $json.choices[0].message.content) || '(未生成分析)')) }}"
+      },
+      "id": "9f7c3e2a-3333-4b1e-9000-000000000003",
+      "name": "发送告警邮件",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 1,
+      "position": [1120, 0],
+      "credentials": {
+        "smtp": {
+          "id": "ixRPWrxceLt2FXRJ",
+          "name": "163-SMTP-告警"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "接收告警": {
+      "main": [
+        [
+          { "node": "精简告警", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "精简告警": {
+      "main": [
+        [
+          { "node": "是否Info告警", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "是否Info告警": {
+      "main": [
+        [],
+        [
+          { "node": "查询并汇总上下文", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "查询并汇总上下文": {
+      "main": [
+        [
+          { "node": "GLM智能分析", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "GLM智能分析": {
+      "main": [
+        [
+          { "node": "GLM是否成功", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "GLM是否成功": {
+      "main": [
+        [
+          { "node": "发送告警邮件", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "降级分析", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "降级分析": {
+      "main": [
+        [
+          { "node": "发送告警邮件", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "id": "9f7c3e2a-0000-4000-8000-0000000000d1",
+  "name": "自助运维-扩缩容(ops scale)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ops/scale",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "9f7c3e2a-1111-4b1e-9000-0000000000d1",
+      "name": "接收请求",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "9f7c3e2a-aaa1-4b1e-9000-0000000000d1",
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$input.first().json.body||{}; const ns=(b.namespace||'default').trim(); const dep=(b.deployment||'').trim(); const rep=Math.max(0,parseInt(b.replicas,10)||1); if(!dep||!ns) throw new Error('缺少 deployment/namespace'); return [{json:{namespace:ns,deployment:dep,replicas:rep,operator:b.operator||'n8n-ops'},pairedItem:{item:0}}];"
+      },
+      "id": "9f7c3e2a-2222-4b1e-9000-0000000000d1",
+      "name": "解析参数",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const base=($env.KUBE_API||'').replace(/\\/+$/,'')+'/apis/apps/v1/namespaces/'+$json.namespace+'/deployments/'+$json.deployment+'/scale'; const body=JSON.stringify({spec:{replicas:$json.replicas}}); let out={status:0,raw:''}; try{ const r=await this.helpers.httpRequest({url:base,method:'PATCH',body:body,json:false,timeout:20000,rejectUnauthorized:false,headers:{'Content-Type':'application/strategic-merge-patch+json','Authorization':'Bearer '+($env.OPS_SA_TOKEN||'')}}); out={status:200,raw:(typeof r==='string')?r:JSON.stringify(r)}; }catch(e){ out={status:0,raw:String((e&&e.message)||e)}; } return [{json:out,pairedItem:{item:0}}];"
+      },
+      "id": "9f7c3e2a-3333-4b1e-9000-0000000000d1",
+      "name": "调用KubeAPI扩缩容",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 0],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fromEmail": "<SMTP_EMAIL>",
+        "toEmail": "<SMTP_EMAIL>",
+        "subject": "=自助运维-扩缩容 {{ $('解析参数').first().json.deployment }} → {{ $('解析参数').first().json.replicas }}",
+        "emailFormat": "text",
+        "text": "={{ '运维操作：扩缩容\\nDeployment：' + $('解析参数').first().json.deployment + ' | namespace：' + $('解析参数').first().json.namespace + ' | 请求副本数：' + $('解析参数').first().json.replicas + '\\n操作人：' + $('解析参数').first().json.operator }}"
+      },
+      "id": "9f7c3e2a-4444-4b1e-9000-0000000000d1",
+      "name": "邮件通知",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 1,
+      "position": [640, 0],
+      "credentials": {
+        "smtp": {
+          "id": "ixRPWrxceLt2FXRJ",
+          "name": "163-SMTP-告警"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const J=$('调用KubeAPI扩缩容').first().json; let r=null; try{r=JSON.parse(J.raw)}catch(e){} const p=$('解析参数').first().json; const got=(r&&r.spec&&typeof r.spec.replicas!=='undefined')?r.spec.replicas:undefined; const ok=(J.status>=200&&J.status<300&&got===p.replicas); return [{json:{ok, status:J.status, requested:p.replicas, resultReplicas:got===undefined?null:got, namespace:p.namespace, deployment:p.deployment, detail:String(J.raw).slice(0,500)},pairedItem:{item:0}}];"
+      },
+      "id": "9f7c3e2a-5555-4b1e-9000-0000000000d1",
+      "name": "汇总结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [860, 0]
+    }
+  ],
+  "connections": {
+    "接收请求": {
+      "main": [
+        [
+          { "node": "解析参数", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "解析参数": {
+      "main": [
+        [
+          { "node": "调用KubeAPI扩缩容", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "调用KubeAPI扩缩容": {
+      "main": [
+        [
+          { "node": "邮件通知", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "邮件通知": {
+      "main": [
+        [
+          { "node": "汇总结果", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

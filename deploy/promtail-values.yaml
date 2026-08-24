@@ -1,0 +1,27 @@
+# Promtail values —— 每个节点一个 DaemonSet，采集所有 Pod 日志发往 Loki
+# 在原有 config.clients 基础上，合并了：审计日志采集（kube-audit）与 hostPath 挂载
+config:
+  clients:
+    - url: http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push
+  snippets:
+    extraScrapeConfigs: |
+      - job_name: kube-audit
+        static_configs:
+          - targets: [localhost]
+            labels:
+              job: kube-audit
+              __path__: /var/log/kubernetes/audit/audit.log
+        pipeline_stages:
+          - json:
+              expressions:
+                verb: verb
+                objectRef_name: objectRef.name
+# 挂载 audit 宿主目录到 promtail pod；DirectoryOrCreate 保证 worker 无该目录时不报错
+extraVolumes:
+  - name: kube-audit
+    hostPath:
+      path: /var/log/kubernetes/audit
+      type: DirectoryOrCreate
+extraVolumeMounts:
+  - name: kube-audit
+    mountPath: /var/log/kubernetes/audit

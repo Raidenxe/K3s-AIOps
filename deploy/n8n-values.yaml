@@ -1,0 +1,98 @@
+# n8n values —— 用于 K3s 双节点集群（官方 chart oci://ghcr.io/n8n-io/n8n-helm-chart/n8n）
+# Standalone 模式（单主 + SQLite），NodePort 30088 暴露编辑器
+# 支持工作流调用外部大模型 GLM-4-Flash（OpenAI 兼容端点）
+
+image:
+  repository: docker.n8n.io/n8nio/n8n
+  tag: "stable"
+
+# Standalone 模式：单 main Pod，无需 worker / Redis / 外部 PG
+queueMode:
+  enabled: false
+
+replicaCount: 1
+
+# 持久化 + RWO PVC 需 Recreate 策略避免升级期 Multi-Attach 冲突
+strategy:
+  type: Recreate
+
+service:
+  type: NodePort
+  port: 5678
+
+persistence:
+  enabled: true
+  accessModes: ["ReadWriteOnce"]
+  size: 5Gi
+  storageClassName: local-path
+
+# 数据库：standalone 用内置 SQLite（不需要外部 PostgreSQL）
+database:
+  type: sqlite
+  useExternal: false
+
+config:
+  timezone: Asia/Shanghai
+  extraEnv:
+    - name: N8N_EDITOR_BASE_URL
+      value: "http://192.168.10.195:30088"
+    - name: WEBHOOK_URL
+      value: "http://192.168.10.195:30088"
+    - name: N8N_LISTEN_ADDRESS
+      value: "0.0.0.0"
+    - name: HTTP_PROXY
+      value: "http://192.168.10.190:7890"
+    - name: HTTPS_PROXY
+      value: "http://192.168.10.190:7890"
+    - name: NO_PROXY
+      value: "localhost,127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,.cluster.local,.svc"
+    # GLM-4.7-Flash 大模型端点（OpenAI 兼容，免费）。部署时请把 GLM_API_KEY 替换为真实 Key。
+    # 更安全的做法：放到 Kubernetes Secret 后经 config.extraEnv + valueFrom 引用（见文档）。
+    - name: GLM_API_KEY
+      value: "<GLM_API_KEY>"
+    - name: GLM_BASE_URL
+      value: "https://open.bigmodel.cn/api/paas/v4"
+    - name: GLM_MODEL
+      value: "glm-4-flash"
+    # 根因分析增强：Prometheus / Loki 集群内地址（增强工作流“查询并汇总上下文”节点使用）
+    - name: PROM_URL
+      value: "http://kube-prometheus-stack-prometheus.monitoring:9090"
+    - name: LOKI_URL
+      value: "http://loki-gateway.monitoring:80"
+    - name: KUBE_API
+      value: "https://192.168.10.195:6443"
+    - name: OPS_SA_TOKEN
+      value: "<OPS_SA_TOKEN>"
+    # n8n 公共 REST API 用，用于 API 激活工作流（webhook 需激活才注册）
+    - name: N8N_API_KEY
+      value: "<N8N_API_KEY>"
+    - name: N8N_PUBLIC_API_DISABLED
+      value: "false"
+    # HTTP 局域网自托管：关闭 Secure cookie，否则 UI 登录 / API 会话在 HTTP 下无法工作
+    - name: N8N_SECURE_COOKIE
+      value: "false"
+    # n8n 2.x 默认禁止节点表达式访问 $env，需显式放开，工作流才能读取 GLM_API_KEY 等环境变量
+    - name: N8N_BLOCK_ENV_ACCESS_IN_NODE
+      value: "false"
+    # 扩缩容工作流经 Code 节点用 https 直连 k3s apiserver(自签 CA)，
+    # 关闭进程级 TLS 校验，否则自签证书会被拒（self-signed certificate）。
+    - name: NODE_TLS_REJECT_UNAUTHORIZED
+      value: "0"
+
+# 核心加密密钥：必须与 /home/node/.n8n/config 内一致（部署时填真实值 <N8N_ENCRYPTION_KEY>），否则启动报 Mismatching encryption keys。
+# 经 helm 注入 secret 并挂载为 env，升级时不要改动该值，否则凭据无法解密。
+secretRefs:
+  existingSecret: ""
+  env:
+    N8N_ENCRYPTION_KEY: "<N8N_ENCRYPTION_KEY>"
+    N8N_HOST: "192.168.10.195"
+    N8N_PORT: "5678"
+    N8N_PROTOCOL: "http"
+
+# 资源限制（本集群内存受限）
+resources:
+  requests:
+    cpu: 200m
+    memory: 512Mi
+  limits:
+    memory: 2Gi

@@ -1,0 +1,47 @@
+# Loki values —— SingleBinary 单二进制模式，本地文件系统持久化（未配置 S3）
+deploymentMode: SingleBinary
+
+loki:
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2024-06-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+  limits_config:
+    retention_period: 720h
+    ingestion_rate_mb: 2
+    ingestion_burst_size_mb: 4
+    # 审计日志（RequestResponse）单条可达 1MB+；调高 Loki 单条上限以免 400 拒收
+    max_line_size: 4MB
+
+singleBinary:
+  replicas: 1
+  persistence:
+    storageClass: local-path
+
+# 关闭单二进制模式下未使用的微服务组件
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+
+chunksCache:
+  allocatedMemory: 256
+resultsCache:
+  allocatedMemory: 256
+
+lokiCanary:
+  enabled: false
+test:
+  enabled: false

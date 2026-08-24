@@ -1,0 +1,75 @@
+# kube-prometheus-stack values  —— 用于 K3s 双节点集群
+# NodePort 方式暴露访问；根据内存环境下调资源
+
+grafana:
+  adminPassword: admin
+  service:
+    type: NodePort
+    nodePort: 30030
+  sidecar:
+    datasources:
+      enabled: true
+      searchNamespace: ALL
+    dashboards:
+      enabled: true
+      searchNamespace: ALL
+      label: grafana_dashboard
+      labelValue: "1"
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring.svc.cluster.local:3100
+      jsonData:
+        maxLines: 1000
+  persistence:
+    enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 2Gi
+  service:
+    type: NodePort
+    nodePort: 30090
+
+alertmanager:
+  service:
+    type: NodePort
+    nodePort: 30093
+
+  # 自定义 Alertmanager 配置：把告警通过 webhook 转发给 n8n 做 GLM 智能分析。
+  # 注意：这里会整体覆盖 Chart 的默认 config，路由默认接收器指向下面的 n8n 接收器。
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      group_by: ['alertname', 'namespace']
+      group_wait: 10s
+      group_interval: 30s
+      repeat_interval: 1h
+      receiver: 'n8n-alert-analyze'
+    receivers:
+      - name: 'n8n-alert-analyze'
+        webhook_configs:
+          # n8n 对外暴露的 webhook 地址（n8n NodePort 30088）
+          - url: 'http://192.168.10.195:30088/webhook/alertmanager'
+            send_resolved: false
+      - name: 'null'
+    inhibit_rules:
+      - source_matchers: ['severity = "critical"']
+        target_matchers: ['severity =~ warning|info']
+        equal: ['alertname', 'namespace']
+
+# K3s 不含 etcd/controller-manager/scheduler 独立端点，关闭避免误告警
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false

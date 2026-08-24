@@ -1,0 +1,14 @@
+# 一次性诊断/调试脚本归档（含内部 IP/演示凭据占位前的现场数据，不纳入版本库）
+deploy/archive/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 日志
+*.log

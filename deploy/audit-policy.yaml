@@ -1,0 +1,26 @@
+# K3s Kubernetes Audit Policy（API 审计策略）
+# 作用：控制 API Server 生成审计日志的详细程度与范围，配合 Promtail 采集后入 Loki。
+# 策略要点：
+#   - 安全敏感操作（exec/attach/portforward、增删改）记录 RequestResponse（含请求体/响应体）
+#   - 读操作（get/list/watch）记录 Metadata
+#   - 兜底规则记录 Metadata，保证“持续审计”覆盖所有操作
+# 为压缩体量，省略 RequestReceived 阶段；无需展开 resource 列表（保持简洁）。
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages:
+  - RequestReceived
+rules:
+  # 1) 安全敏感：进入 Pod（exec/attach/portforward）——最高级
+  - level: RequestResponse
+    verbs: ["connect"]
+    resources:
+      - group: ""
+        resources: ["pods/exec", "pods/attach", "pods/portforward"]
+  # 2) 写操作：create/update/patch/delete ——记录请求与响应体
+  - level: RequestResponse
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+  # 3) 读操作：get/list/watch ——仅记录元数据
+  - level: Metadata
+    verbs: ["get", "list", "watch"]
+  # 4) 兜底：其它未匹配的操作也记录元数据，保证审计完整
+  - level: Metadata
