@@ -15,7 +15,7 @@ EMAIL = "admin@k3s.local"
 PASSWORD = "<N8N_PASSWORD>"
 WF_ID = "9f7c3e2a-0000-4000-8000-0000000000a1"
 EXT = "http://192.168.10.195:30088"
-LOCAL_JSON = r"d:\马哥教育\k3s\deploy\n8n-alert-flow.json"
+LOCAL_JSON = r"d:\马哥教育\k3s\configs\flows\n8n-alert-flow.json"
 REMOTE_JSON = "/home/raiden/k3s-deploy/n8n-alert-flow.json"
 
 client = paramiko.SSHClient()

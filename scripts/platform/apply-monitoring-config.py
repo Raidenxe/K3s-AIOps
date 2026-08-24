@@ -12,7 +12,7 @@ env = ("export KUBECONFIG=/home/raiden/.kube/config; "
        "export no_proxy=localhost,127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16; ")
 
 sftp = c.open_sftp()
-sftp.put(r"d:\马哥教育\k3s\deploy\kube-prometheus-stack-values.yaml", "/home/raiden/k3s-deploy/kube-prometheus-stack-values.yaml")
+sftp.put(r"d:\马哥教育\k3s\configs\monitoring\kube-prometheus-stack-values.yaml", "/home/raiden/k3s-deploy/kube-prometheus-stack-values.yaml")
 sftp.close()
 print("uploaded values")
 

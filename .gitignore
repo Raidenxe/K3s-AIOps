@@ -1,5 +1,10 @@
 # 一次性诊断/调试脚本归档（含内部 IP/演示凭据占位前的现场数据，不纳入版本库）
-deploy/archive/
+archive/
+
+# P0/P1/P2 阶段改造文档（内部记录，不入库）
+/k3s-observability-deployment.md
+/k3s-intelligent-ops-p0p1-20260824.md
+/k3s-intelligent-ops-p2-20260824.md
 
 # Python
 __pycache__/

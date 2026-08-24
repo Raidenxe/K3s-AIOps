@@ -17,7 +17,7 @@ HOST = "192.168.10.195"; USER = "raiden"; PASSW = "<SSH_PASS>"
 EMAIL = "admin@k3s.local"; PASSWORD = "<N8N_PASSWORD>"
 WF_ID = "9f7c3e2a-0000-4000-8000-0000000000a1"
 EXT = "http://192.168.10.195:30088"
-DP = r"d:\马哥教育\k3s\deploy"
+DP = r"d:\马哥教育\k3s"
 REMOTE_JSON = "/home/raiden/k3s-deploy/n8n-alert-flow-enhanced.json"
 REMOTE_POLICY_TMP = "/home/raiden/k3s-deploy/audit-policy.yaml"
 REMOTE_POLICY = "/etc/rancher/k3s/k3s-audit-policy.yaml"
@@ -43,7 +43,7 @@ def sftp_put(local, remote):
 def step_audit():
     print("=== [1] 开启 K3s API Audit Logging ===")
     # 先传到 home，再 sudo 安装到 /etc/rancher/k3s（该目录 raiden 无写权限）
-    sftp_put(DP + r"\audit-policy.yaml", REMOTE_POLICY_TMP)
+    sftp_put(DP + r"\configs\manifests\audit-policy.yaml", REMOTE_POLICY_TMP)
     # 追加 k3s 配置：本地生成 args 段→上传→sudo 幂等追加（避免 bash -c 内 $CONF 不可见问题）
     args = (
         "kube-apiserver-arg:\n"
@@ -72,7 +72,7 @@ def step_audit():
 def step_promtail():
     print("=== [2] Promtail 增加审计日志采集 ===")
     # 直接上传修正后的 promtail-values.yaml（含 kube-audit 采集与 hostPath 挂载），再升级
-    sftp_put(DP + r"\promtail-values.yaml", "/home/raiden/k3s-deploy/promtail-values.yaml")
+    sftp_put(DP + r"\configs\promtail\promtail-values.yaml", "/home/raiden/k3s-deploy/promtail-values.yaml")
     out, err = run("helm upgrade --install promtail grafana/promtail -n monitoring -f /home/raiden/k3s-deploy/promtail-values.yaml 2>&1 | tail -3", 400)
     print(out.strip(), err.strip())
     time.sleep(20)
@@ -82,7 +82,7 @@ def step_promtail():
 # ---------- [3] Headlamp ----------
 def step_headlamp():
     print("=== [3] 部署 Headlamp ===")
-    sftp_put(DP + r"\headlamp.yaml", "/home/raiden/k3s-deploy/headlamp.yaml")
+    sftp_put(DP + r"\configs\manifests\headlamp.yaml", "/home/raiden/k3s-deploy/headlamp.yaml")
     out, err = run("kubectl apply -f /home/raiden/k3s-deploy/headlamp.yaml", 180)
     print(out.strip(), err.strip())
     time.sleep(10)
@@ -92,7 +92,7 @@ def step_headlamp():
 # ---------- [4] n8n env ----------
 def step_n8n_env():
     print("=== [4] 升级 n8n（PROM_URL/LOKI_URL） ===")
-    sftp_put(DP + r"\n8n-values.yaml", "/home/raiden/k3s-deploy/n8n-values.yaml")
+    sftp_put(DP + r"\configs\n8n\n8n-values.yaml", "/home/raiden/k3s-deploy/n8n-values.yaml")
     out, _ = run("helm upgrade --install n8n oci://ghcr.io/n8n-io/n8n-helm-chart/n8n -n n8n -f /home/raiden/k3s-deploy/n8n-values.yaml 2>&1 | tail -3", 400)
     print(out.strip())
     for i in range(40):

@@ -14,9 +14,9 @@ HOST="192.168.10.195"; USER="raiden"; PASSW="<SSH_PASS>"
 EMAIL="admin@k3s.local"; PASSWORD="<N8N_PASSWORD>"
 WF_ID="9f7c3e2a-0000-4000-8000-0000000000d1"
 EXT="http://192.168.10.195:30088"
-DP=r"d:\马哥教育\k3s\deploy"
-LOCAL_VALUES=DP + r"\n8n-values.yaml"
-LOCAL_FLOW=DP + r"\ops-scale-flow.json"
+DP=r"d:\马哥教育\k3s"
+LOCAL_VALUES=DP + r"\configs\n8n\n8n-values.yaml"
+LOCAL_FLOW=DP + r"\configs\flows\ops-scale-flow.json"
 REMOTE_FLOW="/home/raiden/k3s-deploy/ops-scale-flow.json"
 TEST_NS="ops"; TEST_DEP="ops-nginx"; TEST_IMG="busybox:1.36"
 
@@ -31,7 +31,7 @@ def sftp_put(local,remote):
     s=c.open_sftp(); s.put(local,remote); s.close()
 
 print("=== [1] 应用 ops-bot SA + token ===")
-sftp_put(DP+r"\ops-bot-sa.yaml","/home/raiden/k3s-deploy/ops-bot-sa.yaml")
+sftp_put(DP+r"\configs\manifests\ops-bot-sa.yaml","/home/raiden/k3s-deploy/ops-bot-sa.yaml")
 o,e=run("kubectl apply -f /home/raiden/k3s-deploy/ops-bot-sa.yaml"); print(o.strip(),e.strip() or "")
 
 print("=== [2] 取 token + apiserver ip，注入 n8n values ===")
